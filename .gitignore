@@ -1,0 +1,9 @@
+node_modules/
+.env
+.env.*
+!.env.example
+backend/uploads/
+ai-service/.venv/
+ai-service/__pycache__/
+*.pyc
+**/tmp/
