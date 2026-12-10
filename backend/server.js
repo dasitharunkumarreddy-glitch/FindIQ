@@ -11,11 +11,17 @@ const isProduction = process.env.NODE_ENV === "production";
 if (isProduction && (!process.env.DEMO_REGISTRATION_CODE || process.env.DEMO_REGISTRATION_CODE.length < 12)) {
     throw new Error("DEMO_REGISTRATION_CODE must be at least 12 characters in production.");
 }
-if (isProduction && (!process.env.FIREBASE_PROJECT_ID || !process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
-    throw new Error("FIREBASE_PROJECT_ID and GOOGLE_APPLICATION_CREDENTIALS are required in production.");
+const hasFirebaseServiceAccountJson = Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim());
+const firebaseCredentialFile = process.env.GOOGLE_APPLICATION_CREDENTIALS?.trim();
+if (isProduction && !process.env.FIREBASE_PROJECT_ID?.trim()) {
+    throw new Error("FIREBASE_PROJECT_ID is required in production.");
 }
-if (isProduction && !fs.existsSync(process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
-    throw new Error("The Firebase Admin service-account file is not available at GOOGLE_APPLICATION_CREDENTIALS.");
+if (
+    isProduction
+    && !hasFirebaseServiceAccountJson
+    && (!firebaseCredentialFile || !fs.existsSync(firebaseCredentialFile))
+) {
+    throw new Error("Provide FIREBASE_SERVICE_ACCOUNT_JSON or a valid GOOGLE_APPLICATION_CREDENTIALS file in production.");
 }
 const imageStorageProvider = process.env.IMAGE_STORAGE_PROVIDER || (isProduction ? "mongodb" : "local");
 if (!["local", "mongodb"].includes(imageStorageProvider)) {

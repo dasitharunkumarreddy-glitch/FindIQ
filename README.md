@@ -29,7 +29,8 @@ Set values in `backend/.env`; preserve the existing MongoDB connection configura
 - `GEMINI_VISION_MODEL` — optional visual-analysis model; default `gemini-3.5-flash-lite`.
 - `MATCH_THRESHOLD` — minimum heuristic score for a potential match; default `65`.
 - `FIREBASE_PROJECT_ID` — Firebase project identifier used by Firebase Admin.
-- `GOOGLE_APPLICATION_CREDENTIALS` — path to the Firebase service-account JSON. Keep the file outside version control.
+- `FIREBASE_SERVICE_ACCOUNT_JSON` — optional complete service-account JSON, stored as a secret environment variable; takes precedence when non-empty.
+- `GOOGLE_APPLICATION_CREDENTIALS` — path to the Firebase service-account JSON for local Application Default Credentials. Keep the file outside version control.
 - `DEMO_REGISTRATION_CODE` — server-side access code required to enroll new FindIQ accounts.
 - `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, and `VITE_FIREBASE_APP_ID` — Firebase Web app configuration. These public client settings are not service-account credentials.
 - `AI_SERVICE_SECRET` and `AI_SERVICE_URL` are legacy and not required by the active Gemini integration.
@@ -100,7 +101,8 @@ Set these in the Render service's **Environment** page. Never put private creden
 | `IMAGE_STORAGE_PROVIDER` | `mongodb` |
 | `DEMO_REGISTRATION_CODE` | Strong access code to distribute only to intended hackathon participants |
 | `FIREBASE_PROJECT_ID` | Firebase project ID; must match the Firebase Web app project |
-| `GOOGLE_APPLICATION_CREDENTIALS` | `/etc/secrets/firebase-service-account.json` |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | Complete Firebase service-account JSON, stored as a Render secret environment variable (recommended) |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Optional path to a mounted service-account JSON file; use this instead of `FIREBASE_SERVICE_ACCOUNT_JSON` |
 | `VITE_FIREBASE_API_KEY` | Firebase Web app API key (public client configuration) |
 | `VITE_FIREBASE_AUTH_DOMAIN` | Firebase Web app auth domain |
 | `VITE_FIREBASE_PROJECT_ID` | Same Firebase project ID |
@@ -110,12 +112,13 @@ Set these in the Render service's **Environment** page. Never put private creden
 
 `PORT` and `RENDER_EXTERNAL_URL` are supplied by Render. `APP_ORIGIN` should be set to the exact public service origin; the automatically supplied Render origin is a fallback. Add any custom HTTPS domain to `CORS_ORIGINS` as a comma-separated origin. State-changing requests require an exact allowed `Origin`. The service trusts one Render proxy hop for client IP and rate limiting.
 
-### Firebase configuration and Secret File
+### Firebase configuration and Admin credentials
 
 1. In Firebase Authentication, enable **Email/Password** and **Google** sign-in providers. Add the deployed `*.onrender.com` domain and any custom domain to Firebase Authentication's **Authorized domains**.
 2. In Render's **Environment** page, set all six `VITE_FIREBASE_*` values from the Firebase Web app configuration. Vite reads them during `npm run build`; changing them requires a new deploy/build.
-3. Add a Render **Secret File** named `firebase-service-account.json` with the downloaded Firebase service-account JSON. Render mounts it at `/etc/secrets/firebase-service-account.json`; set `GOOGLE_APPLICATION_CREDENTIALS` to that exact path. Set `FIREBASE_PROJECT_ID` to the same project ID as `VITE_FIREBASE_PROJECT_ID`.
-4. Never commit or paste service-account JSON into source, environment examples, or Vite variables. Firebase Admin uses Application Default Credentials on the backend only. Service-account filename patterns are ignored by Git.
+3. Set `FIREBASE_PROJECT_ID` to the same project ID as `VITE_FIREBASE_PROJECT_ID`.
+4. In Render, set `FIREBASE_SERVICE_ACCOUNT_JSON` to the complete service-account JSON and mark it secret. Do not place it in `VITE_*` variables, source files, or logs. Alternatively, add a Render **Secret File** named `firebase-service-account.json`, set `GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/firebase-service-account.json`, and leave `FIREBASE_SERVICE_ACCOUNT_JSON` unset.
+5. Local development continues to use `GOOGLE_APPLICATION_CREDENTIALS` with Firebase Admin Application Default Credentials. The JSON environment variable, when non-empty, takes precedence. The service-account project ID must match `FIREBASE_PROJECT_ID`; malformed or mismatched credentials fail startup without logging credential contents.
 
 The browser retains Firebase sessions using Firebase's local persistence and sends refreshed Firebase ID tokens in `Authorization: Bearer` headers. The backend verifies the tokens with Firebase Admin, then resolves the corresponding MongoDB user by Firebase UID. MongoDB remains the source of FindIQ roles and report ownership; Firebase Authentication does not replace MongoDB or migrate data.
 
@@ -129,7 +132,7 @@ For legacy users, do not create a new profile by matching email automatically. A
 
 The app stores new processed WebP photos as bounded binary documents in the private `findiq_images` collection in the configured database. The collection has no public route. Found-item photos remain private; the existing public lost-item image policy and authorization checks are retained. Local development defaults to filesystem storage. Existing local image files and documents are not migrated or deleted.
 
-After setting environment variables and adding the Secret File, deploy from the connected GitHub repository. Confirm `/api/health` reports a connected database, then create/sign in to Firebase accounts and enroll new FindIQ users with the demo access code. The worker starts after MongoDB connects and reclaims interrupted jobs after their stale-job timeout.
+After setting environment variables and configuring either the JSON secret or credential file, deploy from the connected GitHub repository. Confirm `/api/health` reports a connected database, then create/sign in to Firebase accounts and enroll new FindIQ users with the demo access code. The worker starts after MongoDB connects and reclaims interrupted jobs after their stale-job timeout.
 
 ### Demo safety and free-tier limitations
 
