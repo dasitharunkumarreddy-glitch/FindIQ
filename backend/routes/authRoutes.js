@@ -1,15 +1,30 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const crypto = require("node:crypto");
 const rateLimit = require("express-rate-limit");
 const User = require("../models/User");
 const { requireAuth } = require("../middleware/authMiddleware");
 
 const router = express.Router();
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: "draft-7", legacyHeaders: false });
+const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: "draft-7", legacyHeaders: false });
+const registerLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: process.env.NODE_ENV === "production" ? 5 : 20,
+    standardHeaders: "draft-7",
+    legacyHeaders: false
+});
 
 function emailValid(email) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function validDemoCode(providedCode) {
+    const expectedCode = process.env.DEMO_REGISTRATION_CODE;
+    if (!expectedCode) return process.env.NODE_ENV !== "production";
+    const providedHash = crypto.createHash("sha256").update(String(providedCode || "")).digest();
+    const expectedHash = crypto.createHash("sha256").update(expectedCode).digest();
+    return crypto.timingSafeEqual(providedHash, expectedHash);
 }
 
 function issueToken(res, user) {
@@ -22,8 +37,11 @@ function issueToken(res, user) {
     });
 }
 
-router.post("/register", authLimiter, async (req, res) => {
+router.post("/register", registerLimiter, async (req, res) => {
     try {
+        if (!validDemoCode(req.body?.demoCode)) {
+            return res.status(403).json({ success: false, message: "A valid demo registration access code is required." });
+        }
         const name = String(req.body?.name || "").trim();
         const email = String(req.body?.email || "").trim().toLowerCase();
         const password = String(req.body?.password || "");
@@ -40,7 +58,7 @@ router.post("/register", authLimiter, async (req, res) => {
     }
 });
 
-router.post("/login", authLimiter, async (req, res) => {
+router.post("/login", loginLimiter, async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = String(req.body?.password || "");
     const user = await User.findOne({ email }).select("+passwordHash");

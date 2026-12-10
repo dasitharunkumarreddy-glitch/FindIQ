@@ -9,6 +9,7 @@ Only Node.js, MongoDB Atlas and the React frontend are required. Python is not u
 Backend terminal:
 ```powershell
 cd "C:\Users\Tharun\OneDrive\Desktop\Prompt Wars\backend"
+npm install
 npx nodemon server.js
 ```
 
@@ -63,6 +64,54 @@ Reports are still accepted if Gemini is unavailable. Jobs use bounded retries; s
 
 Follow [DEMO_GUIDE.md](./DEMO_GUIDE.md) for a synthetic, two-user presentation walkthrough and the identifiers for the verified Atlas test run. See [DEVELOPMENT_STATUS.md](./DEVELOPMENT_STATUS.md) for test results and limitations.
 
-## Prototype limitations
+## Deploy to Render (single Node.js web service)
 
-Local filesystem image storage and the current prototype authentication/session configuration are not production-ready. No email/SMS delivery, production deployment configuration or external cloud storage is included.
+The deployment serves the built Vite application and Express API from one Render service. MongoDB Atlas stores application data and processed WebP images. Python is not used.
+
+### Render service settings
+
+- **Root Directory:** `.`
+- **Runtime:** Node.js (the root `package.json` constrains Node to `>=22.12.0 <25`)
+- **Build Command:** `npm run build`
+- **Start Command:** `npm start`
+- **Health Check Path:** `/api/health`
+- **Instance Type:** Free
+
+The root build script installs each app from its committed lockfile and creates `frontend/dist`. The start script runs Express, which serves that build and handles React Router deep links. Unmatched `/api` paths return JSON 404 responses.
+
+### Required Render environment variables
+
+Set these in the Render service's **Environment** page. Do not put credentials in the repository or `VITE_*` variables.
+
+| Variable | Value |
+| --- | --- |
+| `NODE_ENV` | `production` |
+| `MONGO_URI` | MongoDB Atlas connection string for a dedicated, least-privilege database user |
+| `MONGO_DB_NAME` | `findiq_demo` |
+| `JWT_SECRET` | Stable, randomly generated secret with at least 32 characters; keep it unchanged across restarts |
+| `GEMINI_API_KEY` | Server-side Gemini key for real multimodal analysis. If unavailable, reports continue with clearly labeled structured fallback. |
+| `GEMINI_VISION_MODEL` | `gemini-3.5-flash-lite` |
+| `MATCH_THRESHOLD` | `65` |
+| `APP_ORIGIN` | Exact HTTPS origin, e.g. `https://your-service.onrender.com` (no path or trailing slash) |
+| `IMAGE_STORAGE_PROVIDER` | `mongodb` |
+| `DEMO_REGISTRATION_CODE` | Strong access code to distribute only to intended hackathon participants |
+
+`PORT` is supplied by Render. `CORS_ORIGINS` is optional and is only needed for additional HTTPS browser origins (comma-separated). Production cookies are HTTP-only, Secure and SameSite=Lax; state-changing requests require an allowed `Origin`. The service trusts one Render proxy hop for client IP and rate limiting.
+
+### MongoDB Atlas network access
+
+1. Create or choose a MongoDB Atlas cluster and create a database user with only the permissions the app needs.
+2. In **Network Access**, allow Render's outbound connections. Render Free services do not provide a fixed outbound IP, so a demo may need the Atlas entry `0.0.0.0/0`; this exposes the cluster network endpoint broadly. Use a unique strong database password, TLS (Atlas defaults), a least-privilege user, and the isolated `findiq_demo` database. Do not reuse a privileged or development database user.
+3. Copy the Atlas SRV connection string into Render's `MONGO_URI` environment variable. Keep the existing development database separate by setting `MONGO_DB_NAME=findiq_demo` in Render; local development defaults to `findiq`.
+
+The app stores new processed WebP photos as bounded binary documents in the private `findiq_images` collection in the configured database. The collection has no public route. Found-item photos remain private; the existing public lost-item image policy and authorization checks are retained. Local development defaults to filesystem storage. Existing local image files and documents are not migrated or deleted.
+
+After setting environment variables, deploy from the connected GitHub repository. Confirm `/api/health` reports a connected database, then register only users who have the demo access code. The worker starts after MongoDB connects and reclaims interrupted jobs after their stale-job timeout.
+
+### Demo safety and free-tier limitations
+
+The production UI labels FindIQ as a hackathon demo. Use synthetic data and photographs only; do not upload sensitive, personal, or identifying information. `GEMINI_API_KEY` is optional for service startup, but live Gemini matching requires a valid key and available model quota. Gemini fallback is not represented as multimodal AI.
+
+Render Free services can sleep and have ephemeral local filesystems, which is why production image storage defaults to MongoDB. Free-tier resource, availability, Atlas limits, and Gemini quotas may affect response times or demo availability. Similarity scores are heuristics, not ownership probabilities; human review is still required. This is a hackathon MVP, not a production service for real lost-property or personal data.
+
+For local Windows Atlas DNS issues, set `MONGO_DNS_SERVERS=8.8.8.8,8.8.4.4` or set `MONGO_USE_GOOGLE_DNS=true`. The workaround is opt-in and is not applied on Render production.

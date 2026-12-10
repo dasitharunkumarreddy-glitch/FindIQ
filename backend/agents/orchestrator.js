@@ -59,7 +59,7 @@ async function processJob(job) {
             let imageBuffer = null;
             if (item.hasImage && item.cloudAiConsent && item.category !== "ID Cards") {
                 const stored = await Item.findById(item._id).select("+imageKey");
-                if (stored?.imageKey) imageBuffer = await retrieveImage(stored.imageKey);
+                if (stored?.imageKey) imageBuffer = await retrieveImage(stored.imageKey, stored.imageStorageProvider || undefined);
             }
             aiData = await analyzeItem(item, imageBuffer);
         }
@@ -126,7 +126,7 @@ async function processJob(job) {
                     },
                     $setOnInsert: { status: "potential" }
                 },
-                { upsert: true, new: true, setDefaultsOnInsert: true }
+                { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
             );
             created += 1;
             await log(claimed, lost._id, "Reasoning Agent", "Evaluate supporting evidence", "completed",
@@ -173,7 +173,7 @@ async function runWorkerOnce() {
     const job = await AgentJob.findOneAndUpdate(
         { status: "pending", attempts: { $lt: 3 } },
         { $set: { status: "processing", claimedAt: new Date(), startedAt: new Date() }, $inc: { attempts: 1 } },
-        { sort: { createdAt: 1 }, new: true }
+        { sort: { createdAt: 1 }, returnDocument: "after" }
     );
     if (!job) return;
     try {

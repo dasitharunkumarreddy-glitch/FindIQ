@@ -1,0 +1,13 @@
+{
+  "name": "findiq",
+  "private": true,
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=22.12.0 <25"
+  },
+  "scripts": {
+    "build": "npm ci --prefix backend --omit=dev && npm ci --prefix frontend --include=dev && npm run build --prefix frontend",
+    "start": "node backend/server.js",
+    "lint": "npm run lint --prefix frontend"
+  }
+}

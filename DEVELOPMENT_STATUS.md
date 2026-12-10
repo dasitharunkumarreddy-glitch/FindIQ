@@ -2,7 +2,7 @@
 
 ## Active architecture
 
-The runnable MVP is React/Vite, Express/Mongoose and optional, explicit-consent Gemini REST calls from Express. Python/FastAPI/PyTorch/Transformers source under `ai-service/` is retained but not started or required. No heavy ML dependencies or additional runtime frameworks were added.
+The runnable MVP is React/Vite, Express/Mongoose and optional, explicit-consent Gemini REST calls from Express. Python/FastAPI/PyTorch/Transformers source under `ai-service/` is retained but not started or required. Render serves the built Vite SPA and API from one Node.js service. Production image storage uses a private MongoDB binary collection; local development keeps filesystem storage.
 
 ## Implemented
 
@@ -14,6 +14,7 @@ The runnable MVP is React/Vite, Express/Mongoose and optional, explicit-consent 
 - Persisted match scores/evidence, duplicate-pair protection, category/time guards and user-scoped AI Matches.
 - Human-reviewed claims, private answer access, authorized finder/admin decisions and recovery state transitions.
 - Frontend registration/login, dashboard statistics, report forms, Browse Items, My Reports, AI Matches with evidence, agent activity, notifications, claim review and recovery UI.
+- Render production safeguards: stable JWT secret validation, HTTPS origin allowlist and CSRF Origin checks, one-hop proxy trust, registration/demo-code controls and bounded auth/report/Gemini retry/status rate limits.
 
 ## Verified synthetic Atlas run
 
@@ -37,6 +38,17 @@ The worker first recorded a structured-fallback attempt and completed the retry 
 
 The primary match has seven associated in-app notifications (potential match, claim submitted, approval and recovery updates) and 14 agent-activity entries linked to the two report IDs. Some entries are failed/interrupted steps from the development-server reload during testing; the worker retried and completed. No private answer, raw handover code or image storage key is included here.
 
+## Render deployment smoke test
+
+The production server smoke test used the isolated database `findiq_render_smoke_20261209`; it did not touch `findiq` or `findiq_demo`.
+
+| Test record | Identifier |
+|---|---|
+| Synthetic registration/login account | User `6b192cccd4178c7c486b60c4`; `render-smoke-1796811980008-cc9acb@example.invalid` |
+| Synthetic processed WebP image | `items/c654ae992f3ca937631175a5e22a13f4041838c7ef1c5bf6.webp` (598 bytes) |
+
+These are the only persistent records created for this deployment smoke test. No report, job, match, notification, verification or recovery records were added. The image was retrieved byte-identically after disconnect/reconnect and again from a separate Node process. Registration, login and `/api/auth/me` succeeded; the session cookie carried `HttpOnly`, `Secure` and `SameSite=Lax`.
+
 ## Final validation
 
 - **Gemini model availability:** authenticated API status returned HTTP 200 for `gemini-embedding-2` and `gemini-3.5-flash-lite`.
@@ -47,6 +59,9 @@ The primary match has seven associated in-app notifications (potential match, cl
 - **Backend/MongoDB:** `/api/health` and `/api/db-test` both passed; database name reported `findiq`.
 - **Frontend browser smoke:** registration/login pages and Dashboard, Browse Items/detail, My Reports, both report forms, AI Matches, Notifications and About rendered while authenticated; no browser page errors were recorded. Dashboard showed 9 reports and 4 recovered reports at final check.
 - **Build/lint/syntax:** frontend production build passed, frontend lint passed, and syntax checks passed for changed backend files.
+- **Render production-mode smoke:** root lockfile build passed; `/`, `/matches` and nested browser routes returned the built SPA; unknown `/api` route returned JSON 404; `/api/health` returned 200 with MongoDB connected; allowed origin was echoed and invalid/missing origins and wrong registration code were rejected with 403.
+- **MongoDB image persistence:** one synthetic WebP was stored in `findiq_images`, retrieved after reconnect and read from a separate process. The isolated test records above remain in `findiq_render_smoke_20261209`.
+- **Security audit:** backend production dependencies and frontend lockfile install reported no vulnerabilities. The backend development-only `nodemon` dependency has a moderate transitive `minimatch` advisory and is excluded from the Render production install.
 
 The full ownership/recovery transaction was exercised through the real HTTP APIs. Browser automation verified page rendering and displayed real dashboard/match/notification data, but did not click through every ownership and handover control end to end.
 
@@ -55,12 +70,14 @@ The full ownership/recovery transaction was exercised through the real HTTP APIs
 - Scores rank candidate reports only; they do not prove ownership. Private evidence is reviewed by a person.
 - Same-category false positives may be surfaced; verify the evidence before review.
 - Gemini is an external optional dependency. If unavailable, the application accepts reports and clearly labels structured fallback results.
-- Image files use local filesystem storage. Prototype authentication/session protections are not production-ready; do not deploy publicly.
-- Admin account provisioning remains manual; no email/SMS, external storage or deployment automation is included.
+- The prior full Gemini-backed workflow was verified with the existing local image provider. A new report/job was not created in the isolated deployment database, so the complete agent workflow was not rerun against MongoDB-backed image storage.
+- This is a hackathon demo for synthetic data, not a production service for real personal, identifying or sensitive information. Render Free may sleep and Atlas/Gemini free quotas can affect availability.
+- Admin account provisioning remains manual; there is no email/SMS delivery. The demo registration code limits new registrations but must be shared only with intended participants.
+- The Render service has not been created or deployed; review and push these workspace changes, then configure the Render service using [README.md](./README.md).
 
 ## Start commands
 
-Backend: `cd backend` then `npx nodemon server.js`  
+Backend: `cd backend` then `npm ci` and `npx nodemon server.js`
 Frontend: `cd frontend` then `npm run dev`
 
-See [README.md](./README.md) and [DEMO_GUIDE.md](./DEMO_GUIDE.md) for setup and presentation steps.
+For Render settings and required environment variables, see the deployment section in [README.md](./README.md). See [DEMO_GUIDE.md](./DEMO_GUIDE.md) for the synthetic presentation walkthrough.

@@ -131,7 +131,7 @@ router.post("/:matchId/review", requireAuth, async (req, res) => {
         const recovery = await Recovery.findOneAndUpdate(
             { matchId: match._id },
             { $setOnInsert: { claimantId: match.lostReporterId, authorizedFinderId: match.foundReporterId, status: "approved" } },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
         );
         const code = crypto.randomBytes(6).toString("base64url").toUpperCase();
         recovery.codeHash = crypto.createHash("sha256").update(code).digest("hex");

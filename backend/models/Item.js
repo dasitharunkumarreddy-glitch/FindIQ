@@ -135,7 +135,7 @@ const itemSchema = new mongoose.Schema({
     },
     imageStorageProvider: {
         type: String,
-        enum: ["local", ""],
+        enum: ["local", "mongodb", ""],
         default: ""
     },
     imageVisibility: {

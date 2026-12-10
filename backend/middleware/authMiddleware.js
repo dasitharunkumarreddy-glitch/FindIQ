@@ -1,5 +1,6 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+const { getAllowedOrigins } = require("../config/origins");
 
 function getToken(req) {
     return req.cookies?.findiq_token || req.headers.authorization?.replace(/^Bearer\s+/i, "");
@@ -40,7 +41,7 @@ async function optionalAuth(req, res, next) {
 function requireOrigin(req, res, next) {
     if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) {
         const origin = req.get("origin");
-        if (origin && origin !== "http://localhost:5173") {
+        if (!origin || !getAllowedOrigins().has(origin)) {
             return res.status(403).json({ success: false, message: "Invalid request origin." });
         }
     }

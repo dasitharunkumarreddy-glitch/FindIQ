@@ -3,11 +3,19 @@ const mongoose = require("mongoose");
 const Item = require("../models/Item");
 const { singleImageUpload, handleUploadError } = require("../middleware/uploadMiddleware");
 const { processImage } = require("../services/imageService");
-const { storeProcessedImage, retrieveImage, deleteImage } = require("../services/storageService");
+const { storeProcessedImage, retrieveImage, deleteImage, getImageStorageProvider } = require("../services/storageService");
 const AgentJob = require("../models/AgentJob");
 const { requireAuth } = require("../middleware/authMiddleware");
+const rateLimit = require("express-rate-limit");
 
 const router = express.Router();
+const reportLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: process.env.NODE_ENV === "production" ? 5 : 100,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: { success: false, message: "Report submission limit reached. Try again later." }
+});
 
 const forbiddenFields = new Set([
     "imageUrl", "imageKey", "imageMimeType", "imageSize", "imageWidth", "imageHeight",
@@ -38,8 +46,9 @@ function safeItem(item) {
     };
 }
 
-router.post("/", requireAuth, singleImageUpload, handleUploadError, async (req, res) => {
+router.post("/", requireAuth, reportLimiter, singleImageUpload, handleUploadError, async (req, res) => {
     let storedKey = "";
+    let storedProvider = "";
     try {
         const body = req.body || {};
         for (const field of forbiddenFields) {
@@ -91,14 +100,15 @@ router.post("/", requireAuth, singleImageUpload, handleUploadError, async (req, 
 
         if (req.file) {
             const processed = await processImage(req.file.buffer);
-            storedKey = await storeProcessedImage(processed.buffer);
+            storedProvider = getImageStorageProvider();
+            storedKey = await storeProcessedImage(processed.buffer, storedProvider);
             draft.imageKey = storedKey;
             draft.imageUrl = "";
             draft.imageMimeType = processed.mimeType;
             draft.imageSize = processed.size;
             draft.imageWidth = processed.width;
             draft.imageHeight = processed.height;
-            draft.imageStorageProvider = "local";
+            draft.imageStorageProvider = storedProvider;
             draft.hasImage = true;
             draft.imageAnalysisStatus = "pending";
         } else {
@@ -118,7 +128,7 @@ router.post("/", requireAuth, singleImageUpload, handleUploadError, async (req, 
             item: safeItem(item)
         });
     } catch (error) {
-        if (storedKey) await deleteImage(storedKey).catch(() => {});
+        if (storedKey) await deleteImage(storedKey, storedProvider).catch(() => {});
         if (error.name === "ValidationError") {
             return res.status(400).json({ success: false, message: error.message });
         }
@@ -139,7 +149,7 @@ router.get("/:id/image", async (req, res) => {
         if (!item || !item.hasImage || !item.imageKey || item.reportType !== "lost" || item.imageVisibility !== "public") {
             return res.status(404).json({ success: false, message: "Image is not publicly visible." });
         }
-        const buffer = await retrieveImage(item.imageKey);
+        const buffer = await retrieveImage(item.imageKey, item.imageStorageProvider || undefined);
         res.set({
             "Content-Type": "image/webp",
             "Content-Length": buffer.length,
