@@ -45,8 +45,8 @@ async function requireAuth(req, res, next) {
         if (!user) {
             return res.status(403).json({
                 success: false,
-                code: "FINDIQ_ENROLLMENT_REQUIRED",
-                message: "Complete FindIQ registration to access this account."
+                code: "FINDIQ_PROFILE_REQUIRED",
+                message: "Your FindIQ profile must be provisioned before access is granted."
             });
         }
         req.firebaseUser = decoded;

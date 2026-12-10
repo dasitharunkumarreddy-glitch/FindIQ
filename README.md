@@ -31,11 +31,10 @@ Set values in `backend/.env`; preserve the existing MongoDB connection configura
 - `FIREBASE_PROJECT_ID` — Firebase project identifier used by Firebase Admin.
 - `FIREBASE_SERVICE_ACCOUNT_JSON` — optional complete service-account JSON, stored as a secret environment variable; takes precedence when non-empty.
 - `GOOGLE_APPLICATION_CREDENTIALS` — path to the Firebase service-account JSON for local Application Default Credentials. Keep the file outside version control.
-- `DEMO_REGISTRATION_CODE` — server-side access code required to enroll new FindIQ accounts.
 - `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, and `VITE_FIREBASE_APP_ID` — Firebase Web app configuration. These public client settings are not service-account credentials.
 - `AI_SERVICE_SECRET` and `AI_SERVICE_URL` are legacy and not required by the active Gemini integration.
 
-Firebase Email/Password and Google providers must be enabled in Firebase Authentication. Email/password accounts must verify their email before FindIQ enrollment. Firebase sign-in alone does not grant application access: new Firebase identities must enroll with the server-side demo code. Existing MongoDB profiles are never linked by email alone. Legacy users may explicitly link a verified Firebase identity by proving the existing FindIQ password; this retains their MongoDB ObjectId, role, reports, and ownership relationships.
+Firebase Email/Password and Google providers must be enabled in Firebase Authentication. Email/password accounts must verify their email before FindIQ access. Verified Firebase users are provisioned automatically with ordinary user permissions. Existing MongoDB profiles are never linked by email alone. Legacy users may explicitly link a verified Firebase identity by proving the existing FindIQ password; this retains their MongoDB ObjectId, role, reports, and ownership relationships.
 
 The active Gemini models are `gemini-embedding-2` for text and image embeddings and `gemini-3.5-flash-lite` for visual extraction. Both embedding modalities use 768-dimensional normalized vectors. The embedding model identifier—not the separate vision model—determines vector compatibility.
 
@@ -99,7 +98,6 @@ Set these in the Render service's **Environment** page. Never put private creden
 | `MATCH_THRESHOLD` | `65` |
 | `APP_ORIGIN` | Exact HTTPS origin, e.g. `https://your-service.onrender.com` (no path or trailing slash). Render's `RENDER_EXTERNAL_URL` is also allowlisted as a fallback. |
 | `IMAGE_STORAGE_PROVIDER` | `mongodb` |
-| `DEMO_REGISTRATION_CODE` | Strong access code to distribute only to intended hackathon participants |
 | `FIREBASE_PROJECT_ID` | Firebase project ID; must match the Firebase Web app project |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | Complete Firebase service-account JSON, stored as a Render secret environment variable (recommended) |
 | `GOOGLE_APPLICATION_CREDENTIALS` | Optional path to a mounted service-account JSON file; use this instead of `FIREBASE_SERVICE_ACCOUNT_JSON` |
@@ -132,7 +130,7 @@ For legacy users, do not create a new profile by matching email automatically. A
 
 The app stores new processed WebP photos as bounded binary documents in the private `findiq_images` collection in the configured database. The collection has no public route. Found-item photos remain private; the existing public lost-item image policy and authorization checks are retained. Local development defaults to filesystem storage. Existing local image files and documents are not migrated or deleted.
 
-After setting environment variables and configuring either the JSON secret or credential file, deploy from the connected GitHub repository. Confirm `/api/health` reports a connected database, then create/sign in to Firebase accounts and enroll new FindIQ users with the demo access code. The worker starts after MongoDB connects and reclaims interrupted jobs after their stale-job timeout.
+After setting environment variables and configuring either the JSON secret or credential file, deploy from the connected GitHub repository. Confirm `/api/health` reports a connected database, then register or sign in with Firebase. Verified new users are automatically provisioned in FindIQ with ordinary user permissions. The worker starts after MongoDB connects and reclaims interrupted jobs after their stale-job timeout.
 
 ### Demo safety and free-tier limitations
 

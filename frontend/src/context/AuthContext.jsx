@@ -1,15 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
 import { browserLocalPersistence, onAuthStateChanged, reload, setPersistence, signOut } from "firebase/auth";
 import { auth, firebaseConfigError } from "../firebase";
-import { enrollFindIQ, getCurrentUser, linkLegacyAccount as linkLegacyAccountRequest } from "../services/api";
+import { getCurrentUser, linkLegacyAccount as linkLegacyAccountRequest, provisionFindIQ } from "../services/api";
 import { AuthContext } from "./authContext";
+
+async function getOrProvisionProfile() {
+  try {
+    return await getCurrentUser();
+  } catch (error) {
+    if (error.code !== "FINDIQ_PROFILE_REQUIRED") throw error;
+    return provisionFindIQ();
+  }
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [firebaseUser, setFirebaseUser] = useState(null);
   const [loading, setLoading] = useState(Boolean(auth));
-  const [enrollmentRequired, setEnrollmentRequired] = useState(false);
   const [authError, setAuthError] = useState(firebaseConfigError);
+  const [authErrorCode, setAuthErrorCode] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -27,8 +36,8 @@ export function AuthProvider({ children }) {
           const currentRequest = ++requestId;
           setFirebaseUser(currentUser);
           setUser(null);
-          setEnrollmentRequired(false);
           setAuthError("");
+          setAuthErrorCode("");
           if (!currentUser) {
             setLoading(false);
             return;
@@ -40,15 +49,12 @@ export function AuthProvider({ children }) {
             return;
           }
           try {
-            const data = await getCurrentUser();
+            const data = await getOrProvisionProfile();
             if (active && currentRequest === requestId) setUser(data.user);
           } catch (error) {
             if (active && currentRequest === requestId) {
-              if (error.code === "FINDIQ_ENROLLMENT_REQUIRED") {
-                setEnrollmentRequired(true);
-              } else {
-                setAuthError(error.message);
-              }
+              setAuthError(error.message);
+              setAuthErrorCode(error.code || "");
             }
           } finally {
             if (active && currentRequest === requestId) setLoading(false);
@@ -76,36 +82,24 @@ export function AuthProvider({ children }) {
         throw Object.assign(new Error("Verify your email address to continue."), { code: "EMAIL_VERIFICATION_REQUIRED" });
       }
       await auth.currentUser.getIdToken(true);
-      const data = await getCurrentUser();
+      const data = await getOrProvisionProfile();
       setFirebaseUser(auth.currentUser);
       setUser(data.user);
-      setEnrollmentRequired(false);
       setAuthError("");
+      setAuthErrorCode("");
       return data.user;
     } catch (error) {
-      if (error.code === "FINDIQ_ENROLLMENT_REQUIRED") {
-        setEnrollmentRequired(true);
-        setAuthError("");
-      } else {
-        setAuthError(error.message);
-      }
+      setAuthError(error.message);
+      setAuthErrorCode(error.code || "");
       throw error;
     }
-  }, []);
-
-  const enroll = useCallback(async (demoCode) => {
-    const data = await enrollFindIQ(demoCode);
-    setUser(data.user);
-    setEnrollmentRequired(false);
-    setAuthError("");
-    return data.user;
   }, []);
 
   const linkLegacyAccount = useCallback(async (legacyPassword) => {
     const data = await linkLegacyAccountRequest(legacyPassword);
     setUser(data.user);
-    setEnrollmentRequired(false);
     setAuthError("");
+    setAuthErrorCode("");
     return data.user;
   }, []);
 
@@ -113,8 +107,8 @@ export function AuthProvider({ children }) {
     if (auth) await signOut(auth);
     setUser(null);
     setFirebaseUser(null);
-    setEnrollmentRequired(false);
     setAuthError("");
+    setAuthErrorCode("");
   }, []);
 
   return (
@@ -122,10 +116,9 @@ export function AuthProvider({ children }) {
       user,
       firebaseUser,
       loading,
-      enrollmentRequired,
       authError,
+      authErrorCode,
       refreshProfile,
-      enroll,
       linkLegacyAccount,
       logout
     }}>

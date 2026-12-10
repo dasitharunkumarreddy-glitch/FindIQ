@@ -79,12 +79,8 @@ export function createItem(payload) {
   });
 }
 
-export function enrollFindIQ(demoCode) {
-  return request("/api/auth/enroll", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ demoCode })
-  });
+export function provisionFindIQ() {
+  return request("/api/auth/provision", { method: "POST" });
 }
 
 export function linkLegacyAccount(legacyPassword) {

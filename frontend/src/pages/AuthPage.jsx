@@ -33,20 +33,19 @@ export default function AuthPage({ mode = "login" }) {
     user,
     firebaseUser,
     loading: authLoading,
-    enrollmentRequired,
     authError,
+    authErrorCode,
     refreshProfile,
-    enroll,
     linkLegacyAccount,
     logout,
   } = useAuth();
   const location = useLocation();
-  const [form, setForm] = useState({ name: "", email: "", password: "", demoCode: "", legacyPassword: "" });
+  const [form, setForm] = useState({ name: "", email: "", password: "", legacyPassword: "" });
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
   const [forgotPassword, setForgotPassword] = useState(false);
-  const [legacyConflict, setLegacyConflict] = useState(false);
+  const legacyConflict = authErrorCode === "LEGACY_ACCOUNT_CONFLICT";
   const isRegister = mode === "register";
 
   if (user) return <Navigate to={location.state?.from || "/"} replace />;
@@ -68,7 +67,7 @@ export default function AuthPage({ mode = "login" }) {
         const credential = await createUserWithEmailAndPassword(auth, form.email.trim(), form.password);
         if (form.name.trim()) await updateProfile(credential.user, { displayName: form.name.trim() });
         await sendEmailVerification(credential.user);
-        setNotice("Account created. Verify your email, then complete FindIQ enrollment with the demo access code.");
+        setNotice("Account created. Verify your email to access FindIQ.");
       } else {
         const credential = await signInWithEmailAndPassword(auth, form.email.trim(), form.password);
         await reload(credential.user);
@@ -111,11 +110,10 @@ export default function AuthPage({ mode = "login" }) {
     }
   };
 
-  const completeEnrollment = async () => {
+  const continueToFindIQ = async () => {
     setLoading(true);
     setError("");
     setNotice("");
-    setLegacyConflict(false);
     try {
       if (!auth.currentUser) throw new Error("Sign in again to continue.");
       await reload(auth.currentUser);
@@ -124,14 +122,9 @@ export default function AuthPage({ mode = "login" }) {
         setNotice("Your email is not verified yet. A verification email has been sent.");
         return;
       }
-      await auth.currentUser.getIdToken(true);
-      await enroll(form.demoCode);
-    } catch (enrollmentError) {
-      if (enrollmentError.code === "LEGACY_ACCOUNT_CONFLICT") {
-        setLegacyConflict(true);
-      } else {
-        setError(enrollmentError.message || "FindIQ enrollment could not be completed.");
-      }
+      await refreshProfile();
+    } catch (accessError) {
+      setError(accessError.message || "FindIQ account access could not be completed.");
     } finally {
       setLoading(false);
     }
@@ -161,18 +154,6 @@ export default function AuthPage({ mode = "login" }) {
     }
   };
 
-  const retryProfile = async () => {
-    setLoading(true);
-    setError("");
-    try {
-      await refreshProfile();
-    } catch (retryError) {
-      setError(retryError.message || "FindIQ account status could not be checked.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   if (authLoading) {
     return <div className="flex min-h-screen items-center justify-center bg-[#0B1120] text-indigo-300"><LoaderCircle className="h-6 w-6 animate-spin" /></div>;
   }
@@ -185,7 +166,7 @@ export default function AuthPage({ mode = "login" }) {
             {isRegister ? <UserPlus className="h-5 w-5" /> : <LogIn className="h-5 w-5" />}
           </div>
           <div>
-            <h1 className="text-xl font-bold">{firebaseUser ? "Complete FindIQ access" : forgotPassword ? "Reset your password" : isRegister ? "Create your account" : "Welcome back"}</h1>
+            <h1 className="text-xl font-bold">{firebaseUser ? (legacyConflict ? "Link existing FindIQ profile" : "Your FindIQ account") : forgotPassword ? "Reset your password" : isRegister ? "Create your account" : "Welcome back"}</h1>
             <p className="text-sm text-slate-400">Secure access to FindIQ</p>
           </div>
         </div>
@@ -214,16 +195,11 @@ export default function AuthPage({ mode = "login" }) {
               </>
             ) : (
               <>
-                {(enrollmentRequired || !firebaseUser.emailVerified) && <p className="mb-4 text-sm text-slate-400">Enter the hackathon access code to enroll this Firebase account in FindIQ. Existing enrolled users do not need a code.</p>}
-                {(enrollmentRequired || !firebaseUser.emailVerified) && (
-                  <label className="block text-sm text-slate-300">
-                    Hackathon demo access code
-                    <input required value={form.demoCode} onChange={updateField("demoCode")} autoComplete="off" className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 outline-none focus:border-indigo-400" />
-                  </label>
-                )}
-                {!enrollmentRequired && authError && <button disabled={loading} onClick={retryProfile} className="mt-3 text-sm font-semibold text-indigo-300">Retry account verification</button>}
-                <button disabled={loading || Boolean(firebaseConfigError)} onClick={completeEnrollment} className="mt-5 w-full rounded-xl bg-indigo-500 py-3 text-sm font-bold disabled:opacity-60">
-                  {loading ? "Checking account..." : firebaseUser.emailVerified ? "Continue to FindIQ" : "I've verified my email"}
+                {firebaseUser.emailVerified
+                  ? <p className="mb-4 text-sm text-slate-400">Your account is being checked. You can retry if access is interrupted.</p>
+                  : <p className="mb-4 text-sm text-slate-400">Verify your email before accessing FindIQ. You can resend the verification email below.</p>}
+                <button disabled={loading || Boolean(firebaseConfigError)} onClick={continueToFindIQ} className="mt-5 w-full rounded-xl bg-indigo-500 py-3 text-sm font-bold disabled:opacity-60">
+                  {loading ? "Checking account..." : firebaseUser.emailVerified ? "Retry FindIQ access" : "I've verified my email"}
                 </button>
                 {!firebaseUser.emailVerified && <button disabled={loading} onClick={resendVerification} className="mt-3 w-full rounded-xl border border-slate-700 py-3 text-sm font-semibold text-slate-300 disabled:opacity-60">Resend verification email</button>}
               </>

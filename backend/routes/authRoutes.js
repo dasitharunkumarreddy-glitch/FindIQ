@@ -1,40 +1,27 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
-const crypto = require("node:crypto");
 const rateLimit = require("express-rate-limit");
 const User = require("../models/User");
 const { requireAuth, requireFirebaseAuth } = require("../middleware/authMiddleware");
 
 const router = express.Router();
-const enrollmentLimiter = rateLimit({
+const provisioningLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: process.env.NODE_ENV === "production" ? 5 : 20,
     standardHeaders: "draft-7",
     legacyHeaders: false
 });
 
-function validDemoCode(providedCode) {
-    const expectedCode = process.env.DEMO_REGISTRATION_CODE;
-    if (!expectedCode) return process.env.NODE_ENV !== "production";
-    const providedHash = crypto.createHash("sha256").update(String(providedCode || "")).digest();
-    const expectedHash = crypto.createHash("sha256").update(expectedCode).digest();
-    return crypto.timingSafeEqual(providedHash, expectedHash);
-}
-
 function safeUser(user) {
     return { id: user._id, name: user.name, email: user.email, role: user.role };
 }
 
-router.post("/enroll", enrollmentLimiter, requireFirebaseAuth, async (req, res, next) => {
+router.post("/provision", provisioningLimiter, requireFirebaseAuth, async (req, res, next) => {
     try {
         const uid = req.firebaseUser.uid;
-        const enrolledUser = await User.findOne({ firebaseUid: uid });
-        if (enrolledUser) {
-            return res.json({ success: true, user: safeUser(enrolledUser) });
-        }
-        if (!validDemoCode(req.body?.demoCode)) {
-            return res.status(403).json({ success: false, code: "INVALID_DEMO_CODE", message: "A valid demo registration access code is required." });
-        }
+        const existingUser = await User.findOne({ firebaseUid: uid });
+        if (existingUser) return res.json({ success: true, user: safeUser(existingUser) });
+
         const email = String(req.firebaseUser.email || "").trim().toLowerCase();
         if (!email) return res.status(400).json({ success: false, message: "A verified email address is required." });
         const legacyUser = await User.findOne({ email });
@@ -53,10 +40,17 @@ router.post("/enroll", enrollmentLimiter, requireFirebaseAuth, async (req, res, 
             try {
                 const user = await User.findOne({ firebaseUid: req.firebaseUser.uid });
                 if (user) return res.json({ success: true, user: safeUser(user) });
+                const email = String(req.firebaseUser.email || "").trim().toLowerCase();
+                if (email && await User.findOne({ email })) {
+                    return res.status(409).json({
+                        success: false,
+                        code: "LEGACY_ACCOUNT_CONFLICT",
+                        message: "An existing FindIQ account uses this email. Link it by confirming its existing password."
+                    });
+                }
                 return res.status(409).json({
                     success: false,
-                    code: "LEGACY_ACCOUNT_CONFLICT",
-                    message: "An existing FindIQ account uses this email. Link it by confirming its existing password."
+                    message: "The FindIQ profile could not be provisioned. Please retry."
                 });
             } catch (lookupError) {
                 return next(lookupError);
@@ -66,7 +60,7 @@ router.post("/enroll", enrollmentLimiter, requireFirebaseAuth, async (req, res, 
     }
 });
 
-router.post("/link-legacy", enrollmentLimiter, requireFirebaseAuth, async (req, res, next) => {
+router.post("/link-legacy", provisioningLimiter, requireFirebaseAuth, async (req, res, next) => {
     try {
         const uid = req.firebaseUser.uid;
         const linkedUser = await User.findOne({ firebaseUid: uid });

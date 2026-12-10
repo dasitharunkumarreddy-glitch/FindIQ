@@ -8,9 +8,6 @@ const rateLimit = require("express-rate-limit");
 require("dotenv").config({ path: path.resolve(__dirname, ".env") });
 
 const isProduction = process.env.NODE_ENV === "production";
-if (isProduction && (!process.env.DEMO_REGISTRATION_CODE || process.env.DEMO_REGISTRATION_CODE.length < 12)) {
-    throw new Error("DEMO_REGISTRATION_CODE must be at least 12 characters in production.");
-}
 const hasFirebaseServiceAccountJson = Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim());
 const firebaseCredentialFile = process.env.GOOGLE_APPLICATION_CREDENTIALS?.trim();
 if (isProduction && !process.env.FIREBASE_PROJECT_ID?.trim()) {
