@@ -1,6 +1,7 @@
 
 const mongoose = require("mongoose");
 const dns = require("node:dns");
+const { logSafeError } = require("../utils/safeErrorLog");
 
 const connectDB = async () => {
     try {
@@ -30,7 +31,7 @@ const connectDB = async () => {
         console.log(`Database Name: ${conn.connection.name}`);
 
     } catch (error) {
-        console.error("MongoDB connection failed:", error.message);
+        logSafeError("database_connection_failed", error);
         process.exit(1);
     }
 };

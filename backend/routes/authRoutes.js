@@ -3,6 +3,7 @@ const bcrypt = require("bcryptjs");
 const rateLimit = require("express-rate-limit");
 const User = require("../models/User");
 const { requireAuth, requireFirebaseAuth } = require("../middleware/authMiddleware");
+const { logSafeError } = require("../utils/safeErrorLog");
 
 const router = express.Router();
 const provisioningLimiter = rateLimit({
@@ -37,6 +38,7 @@ router.post("/provision", provisioningLimiter, requireFirebaseAuth, async (req, 
         return res.status(201).json({ success: true, user: safeUser(user) });
     } catch (error) {
         if (error.code === 11000) {
+            logSafeError("auth_profile_duplicate_key", error, { operation: "provision" });
             try {
                 const user = await User.findOne({ firebaseUid: req.firebaseUser.uid });
                 if (user) return res.json({ success: true, user: safeUser(user) });

@@ -43,6 +43,7 @@ const { requireAuth, requireAdmin, requireOrigin } = require("./middleware/authM
 const { startAgentWorker } = require("./agents/orchestrator");
 const { checkGeminiAvailability } = require("./services/aiService");
 const { getAllowedOrigins } = require("./config/origins");
+const { logSafeError } = require("./utils/safeErrorLog");
 
 const app = express();
 const allowedOrigins = getAllowedOrigins();
@@ -202,7 +203,10 @@ app.use((req, res) => {
 app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
     const status = Number(error.status || error.statusCode) || 500;
-    if (status >= 500) console.error(error.message);
+    if (status >= 500) {
+        const route = req.route?.path ? `${req.baseUrl}${req.route.path}` : req.baseUrl || "unmatched";
+        logSafeError("http_request_failed", error, { method: req.method, route, status });
+    }
     res.status(status).json({
         success: false,
         message: status >= 500 ? "Internal server error." : error.message
@@ -222,6 +226,6 @@ const startServer = async () => {
 };
 
 startServer().catch((error) => {
-    console.error("Server startup failed:", error.message);
+    logSafeError("server_startup_failed", error);
     process.exit(1);
 });
