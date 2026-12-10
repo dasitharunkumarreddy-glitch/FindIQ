@@ -1,28 +1,21 @@
 const express = require("express");
 const cors = require("cors");
 const mongoose = require("mongoose");
-const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const cookieParser = require("cookie-parser");
 const rateLimit = require("express-rate-limit");
 
 require("dotenv").config({ path: path.resolve(__dirname, ".env") });
 
 const isProduction = process.env.NODE_ENV === "production";
-if (
-    isProduction
-    && (
-        !process.env.JWT_SECRET
-        || process.env.JWT_SECRET.trim().length < 32
-        || /replace-with|change-me|placeholder|example/i.test(process.env.JWT_SECRET)
-    )
-) {
-    throw new Error("JWT_SECRET must be a stable secret of at least 32 characters in production.");
-}
-if (!process.env.JWT_SECRET) process.env.JWT_SECRET = crypto.randomBytes(48).toString("hex");
 if (isProduction && (!process.env.DEMO_REGISTRATION_CODE || process.env.DEMO_REGISTRATION_CODE.length < 12)) {
     throw new Error("DEMO_REGISTRATION_CODE must be at least 12 characters in production.");
+}
+if (isProduction && (!process.env.FIREBASE_PROJECT_ID || !process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
+    throw new Error("FIREBASE_PROJECT_ID and GOOGLE_APPLICATION_CREDENTIALS are required in production.");
+}
+if (isProduction && !fs.existsSync(process.env.GOOGLE_APPLICATION_CREDENTIALS)) {
+    throw new Error("The Firebase Admin service-account file is not available at GOOGLE_APPLICATION_CREDENTIALS.");
 }
 const imageStorageProvider = process.env.IMAGE_STORAGE_PROVIDER || (isProduction ? "mongodb" : "local");
 if (!["local", "mongodb"].includes(imageStorageProvider)) {
@@ -50,6 +43,7 @@ const { getAllowedOrigins } = require("./config/origins");
 
 const app = express();
 const allowedOrigins = getAllowedOrigins();
+require("./config/firebaseAdmin");
 const frontendDist = path.resolve(__dirname, "..", "frontend", "dist");
 const frontendIndex = path.join(frontendDist, "index.html");
 
@@ -60,12 +54,10 @@ if (isProduction && !fs.existsSync(frontendIndex)) {
 // Middleware
 app.set("trust proxy", isProduction ? 1 : false);
 app.use(cors({
-    origin: (origin, callback) => callback(null, origin && allowedOrigins.has(origin) ? origin : false),
-    credentials: true
+    origin: (origin, callback) => callback(null, origin && allowedOrigins.has(origin) ? origin : false)
 }));
 
 app.use(express.json({ limit: "1mb" }));
-app.use(cookieParser());
 app.use(requireOrigin);
 app.use("/api/auth", authRoutes);
 app.use("/api/matches", matchRoutes);
@@ -75,8 +67,17 @@ app.use("/api/recovery", recoveryRoutes);
 
 app.get("/api/items/mine", requireAuth, async (req, res) => {
     const Item = require("./models/Item");
-    const items = await Item.find({ reportedBy: req.user._id }).sort({ createdAt: -1 });
-    res.json({ success: true, items });
+    const items = await Item.find({ reportedBy: req.user._id }).select("+imageVisibility").sort({ createdAt: -1 });
+    const { safeItem } = require("./routes/itemRoutes");
+    res.json({
+        success: true,
+        items: items.map((item) => ({
+            ...safeItem(item),
+            privateImageUrl: item.hasImage && item.imageVisibility === "private"
+                ? `/api/items/${item._id}/private-image`
+                : ""
+        }))
+    });
 });
 
 app.get("/api/admin/stats", requireAuth, requireAdmin, async (req, res) => {

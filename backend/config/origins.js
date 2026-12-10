@@ -22,12 +22,15 @@ function parseOrigins(value, name) {
 
 function getAllowedOrigins() {
     const isProduction = process.env.NODE_ENV === "production";
-    if (isProduction && !process.env.APP_ORIGIN?.trim()) {
-        throw new Error("APP_ORIGIN is required in production.");
+    const appOrigin = process.env.APP_ORIGIN?.trim();
+    const renderOrigin = isProduction ? process.env.RENDER_EXTERNAL_URL?.trim() : "";
+    if (isProduction && !appOrigin && !renderOrigin) {
+        throw new Error("APP_ORIGIN or Render's RENDER_EXTERNAL_URL is required in production.");
     }
 
     return new Set([
-        ...parseOrigins(process.env.APP_ORIGIN, "APP_ORIGIN"),
+        ...parseOrigins(appOrigin, "APP_ORIGIN"),
+        ...parseOrigins(renderOrigin, "RENDER_EXTERNAL_URL"),
         ...parseOrigins(process.env.CORS_ORIGINS, "CORS_ORIGINS"),
         ...(!isProduction ? ["http://localhost:5173", "http://127.0.0.1:5173"] : [])
     ]);

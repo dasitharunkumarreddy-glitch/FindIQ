@@ -8,3 +8,9 @@ ai-service/.venv/
 ai-service/__pycache__/
 *.pyc
 **/tmp/
+# Firebase private credentials
+**/*firebase-adminsdk*.json
+**/*firebase-service-account*.json
+**/*service-account*.json
+**/*serviceaccount*.json
+**/serviceAccountKey.json

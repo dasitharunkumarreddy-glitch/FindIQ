@@ -165,6 +165,38 @@ router.get("/:id/image", async (req, res) => {
     }
 });
 
+router.get("/:id/private-image", requireAuth, async (req, res) => {
+    try {
+        if (!mongoose.isValidObjectId(req.params.id)) {
+            return res.status(404).json({ success: false, message: "Image not found." });
+        }
+        const item = await Item.findById(req.params.id).select("+imageKey +imageVisibility");
+        const isOwner = item?.reportedBy?.toString() === req.user._id.toString();
+        if (
+            !item
+            || !item.hasImage
+            || !item.imageKey
+            || item.imageVisibility !== "private"
+            || (!isOwner && req.user.role !== "admin")
+        ) {
+            return res.status(404).json({ success: false, message: "Image is not available to this account." });
+        }
+        const buffer = await retrieveImage(item.imageKey, item.imageStorageProvider || undefined);
+        res.set({
+            "Content-Type": "image/webp",
+            "Content-Length": buffer.length,
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff"
+        });
+        return res.send(buffer);
+    } catch (error) {
+        if (error.code === "ENOENT") {
+            return res.status(404).json({ success: false, message: "Image unavailable." });
+        }
+        return res.status(500).json({ success: false, message: "Failed to retrieve image." });
+    }
+});
+
 router.get("/", async (req, res) => {
     try {
         const { reportType } = req.query;
@@ -187,3 +219,4 @@ router.get("/", async (req, res) => {
 });
 
 module.exports = router;
+module.exports.safeItem = safeItem;

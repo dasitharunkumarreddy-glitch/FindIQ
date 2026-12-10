@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import { Laptop, CreditCard, Wallet, BookOpen, Watch, KeyRound, Backpack, Shirt, Package, MapPin, CalendarDays, Image as ImageIcon } from "lucide-react";
 import { formatDateTime } from "../utils/formatDate";
+import { getPrivateImage } from "../services/api";
 import StatusBadge from "./StatusBadge";
 
 const categoryIcons = {
@@ -7,14 +9,48 @@ const categoryIcons = {
   Accessories: Watch, Keys: KeyRound, Bags: Backpack, Clothing: Shirt, Other: Package,
 };
 
+function PrivateImage({ url, alt }) {
+  const [source, setSource] = useState("");
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let objectUrl = "";
+    getPrivateImage(url)
+      .then((blob) => {
+        const nextObjectUrl = URL.createObjectURL(blob);
+        if (!active) {
+          URL.revokeObjectURL(nextObjectUrl);
+          return;
+        }
+        objectUrl = nextObjectUrl;
+        setSource(objectUrl);
+      })
+      .catch(() => active && setFailed(true));
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [url]);
+  if (source) return <img src={source} alt={alt} className="h-full w-full object-cover" />;
+  return (
+    <div className="flex flex-col items-center gap-2 text-slate-500">
+      <ImageIcon className="h-8 w-8" />
+      <span className="text-xs font-semibold">{failed ? "Private image unavailable" : "Loading private image..."}</span>
+    </div>
+  );
+}
+
 export default function ItemCard({ item, onView }) {
   const Icon = categoryIcons[item.category] || Package;
   const lost = item.reportType === "lost";
+  const imageUrl = item.imageUrl || item.privateImageUrl;
   return (
     <article className="group flex min-h-72 flex-col overflow-hidden rounded-2xl border border-slate-700/70 bg-slate-800/70 transition hover:-translate-y-0.5 hover:border-slate-600 hover:shadow-xl hover:shadow-slate-950/20">
       <div className="relative flex h-32 items-center justify-center border-b border-slate-700/60 bg-slate-900/50">
-        {item.imageUrl ? (
-          <img src={item.imageUrl} alt={item.itemName} className="h-full w-full object-cover" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+        {imageUrl ? (
+          item.privateImageUrl && !item.imageUrl
+            ? <PrivateImage url={item.privateImageUrl} alt={item.itemName} />
+            : <img src={imageUrl} alt={item.itemName} className="h-full w-full object-cover" onError={(event) => { event.currentTarget.style.display = "none"; }} />
         ) : item.hasImage ? (
           <div className="flex flex-col items-center gap-2 text-slate-500"><ImageIcon className="h-8 w-8" /><span className="text-xs font-semibold">Image available privately</span></div>
         ) : (
